@@ -82,7 +82,7 @@ set -euo pipefail
 #   upload DEST dry|write|add-dry|add SOURCE...   (SOURCE: <dir under /data>=<sub path>, "=" alone for the root)
 #            copy attached folders into a NEW s3 prefix DEST; stops before writing if DEST holds anything,
 #            never overwrites or deletes; "dry" only lists; results in /results/upload/manifest.json
-#   paths [IMAGE] [POINTS] [SIDE_UM] [WEIGHTS] [WORKERS]
+#   paths [IMAGE] [POINTS] [SIDE_UM] [WEIGHTS] [WORKERS]   (WEIGHTS: a path, an https URL, or b64:<base64url of the URL>)
 #            segment cubes of SIDE_UM (default 800) around the points of code/somata/<POINTS>.csv (e.g. cubes
 #            along traced axon paths, overlapping) and skeletonize them as ONE volume block by block with
 #            the following loop's settings (no anchor rule, pieces >= 30 um); IMAGE = an asset root, or the
@@ -153,6 +153,16 @@ if [[ "${MODE}" == "paths" ]]; then
     mkdir -p "${out}"
     cp "${POINTS}" "${out}/points.csv"
     cubes=$(($(wc -l < "${POINTS}") - 1))
+    if [[ "${WEIGHTS}" == b64:* ]]; then  # base64url-encoded URL, as in slap2 (mounting the weights asset fails)
+        WEIGHTS="$(python -c "import base64, sys; print(base64.urlsafe_b64decode(sys.argv[1][4:]).decode())" "${WEIGHTS}")"
+    fi
+    if [[ "${WEIGHTS}" == http* ]]; then
+        scratch="$(mktemp -d)"
+        python -c "import sys, urllib.request; urllib.request.urlretrieve(sys.argv[1], sys.argv[2])" \
+            "${WEIGHTS}" "${scratch}/weights.safetensors"
+        WEIGHTS="${scratch}/weights.safetensors"
+        md5sum "${WEIGHTS}" | tee "${out}/weights.md5"
+    fi
     echo "=== paths · ${ASSET} · ${cubes} cubes of ${SIDE_UM} um · ${WEIGHTS}"
     start=$(date +%s)
     exaspim-axon -v predict-somata "${ASSET}" --somata "${POINTS}" --side-um "${SIDE_UM}" \
