@@ -976,6 +976,11 @@ def predict_somata(
     tile_size: Annotated[int, typer.Option(help="Network input side (multiple of 8)")] = 160,
     batch_size: Annotated[int, typer.Option()] = 2,
     device: Annotated[str, typer.Option(help="auto | cuda | cpu")] = "auto",
+    skeletons: Annotated[
+        bool,
+        typer.Option(help="Skeletonize each cube; off = prediction only (overlapping cubes along "
+                          "a path are skeletonized as one volume by skeletonize-blocks)"),
+    ] = True,
 ) -> None:
     """Segment and skeletonize a cube around each listed soma.
 
@@ -1002,6 +1007,8 @@ def predict_somata(
         region_growth=0.0,
     )  # fmt: skip
     predict_points(asset, centers, side_um, probability, config)
+    if not skeletons:
+        return
     index = []
     for name, center in zip(names, centers, strict=True):
         summary = skeletonize_around(

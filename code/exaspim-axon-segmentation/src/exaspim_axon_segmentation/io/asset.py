@@ -18,7 +18,9 @@ class ExaspimAsset:
     Parameters
     ----------
     root : str
-        Asset root (local path or ``s3://`` URI).
+        Asset root (local path or ``s3://`` URI). A root ending in ``.zarr`` is the fused image
+        itself, for older fusion assets that hold e.g. ``fused-denoised.zarr`` at their top level
+        instead of ``fusion/fused.zarr``; the asset is then that image's parent folder.
     anon : bool, default True
         Anonymous S3 access.
     annotation_root : str, optional
@@ -36,14 +38,24 @@ class ExaspimAsset:
         return cls(provenance["asset"], annotation_root=provenance.get("annotation_asset"))
 
     @property
+    def _is_image(self) -> bool:
+        return self.root.rstrip("/").endswith(".zarr")
+
+    @property
+    def asset_root(self) -> str:
+        """The asset folder: ``root``, or its parent when ``root`` is the fused image itself."""
+        root = self.root.rstrip("/")
+        return root.rsplit("/", 1)[0] if self._is_image else root
+
+    @property
     def meta_root(self) -> str:
         """Root holding the CCF alignment and soma detections."""
-        return self.annotation_root or self.root
+        return self.annotation_root or (self.asset_root if self._is_image else self.root)
 
     @property
     def name(self) -> str:
-        """Asset name (last path component)."""
-        return self.root.rstrip("/").rsplit("/", 1)[-1]
+        """Asset name (last path component of the asset folder)."""
+        return self.asset_root.rsplit("/", 1)[-1]
 
     @property
     def subject_id(self) -> str:
@@ -53,6 +65,8 @@ class ExaspimAsset:
     @cached_property
     def fused(self) -> NgffImage:
         """Fused light-sheet image (single channel)."""
+        if self._is_image:
+            return NgffImage(self.root.rstrip("/"), anon=self.anon)
         return NgffImage(f"{self.root.rstrip('/')}/{FUSED_PATH}", anon=self.anon)
 
     @cached_property
