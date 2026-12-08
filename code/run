@@ -165,17 +165,25 @@ if [[ "${MODE}" == "paths" ]]; then
     fi
     echo "=== paths · ${ASSET} · ${cubes} cubes of ${SIDE_UM} um · ${WEIGHTS}"
     start=$(date +%s)
+    set +e  # a failing exit discards /results on Code Ocean, the probability map included: record each step's status instead
     exaspim-axon -v predict-somata "${ASSET}" --somata "${POINTS}" --side-um "${SIDE_UM}" \
         --out "${out}" --weights "${WEIGHTS}" --batch-size 1 --device cuda --no-skeletons \
         2>&1 | tee "${RESULTS}/paths_predict.log"
+    status=("predict=${PIPESTATUS[0]}")
     echo "=== predict took $(( $(date +%s) - start )) s for ${cubes} cubes"
     t=$(date +%s)
     exaspim-axon -v skeletonize-blocks "${out}/${subject}_somata_L2_axon_probability.zarr" \
         --out "${out}/skeleton" --workers "${WORKERS}" --relaxed --min-swc-um 1000000 \
         2>&1 | tee "${RESULTS}/paths_skeleton.log"
+    status+=("skeleton=${PIPESTATUS[0]}")
+    set -e
     echo "=== skeleton took $(( $(date +%s) - t )) s"
-    test -s "${out}/skeleton/skeleton.swc"
-    echo "DONE paths ${subject}: $(grep -vc '^#' "${out}/skeleton/skeleton.swc") skeleton nodes"
+    echo "=== paths status: ${status[*]}" | tee "${out}/status.txt"
+    if [[ -s "${out}/skeleton/skeleton.swc" ]]; then
+        echo "DONE paths ${subject}: $(grep -vc '^#' "${out}/skeleton/skeleton.swc") skeleton nodes"
+    else
+        echo "FAILED paths ${subject}: no skeleton (${status[*]})"
+    fi
     exit 0
 fi
 
